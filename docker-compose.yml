@@ -1,0 +1,57 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-recipeops}
+      POSTGRES_USER: ${POSTGRES_USER:-recipeops}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-recipeops}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  insights:
+    build: ./services/insights
+    environment:
+      APP_VERSION: ${APP_VERSION:-local}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/healthz')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build: ./services/api
+    environment:
+      APP_VERSION: ${APP_VERSION:-local}
+      DATABASE_URL: ${DATABASE_URL:-postgresql://recipeops:recipeops@postgres:5432/recipeops}
+      INSIGHTS_URL: ${INSIGHTS_URL:-http://insights:8001}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      insights:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/readyz')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  frontend:
+    build: ./services/frontend
+    ports:
+      - "8080:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/healthz || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres-data:

@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>RecipeOps</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <main>
+      <section class="hero">
+        <div class="hero-copy">
+          <p class="eyebrow">RecipeOps</p>
+          <h1>Cook smarter with shared recipes, ratings, and greener choices.</h1>
+          <p>
+            Build a team cookbook, compare cost and effort, and keep useful meals ready for busy weeks.
+          </p>
+        </div>
+      </section>
+
+      <section class="toolbar" aria-label="Recipe search">
+        <label>
+          Search
+          <input id="search" type="search" placeholder="lentils, pasta, curry" />
+        </label>
+        <label>
+          Category
+          <input id="category" type="text" placeholder="dinner" />
+        </label>
+        <button id="refresh" type="button">Refresh</button>
+      </section>
+
+      <section class="split">
+        <form id="recipe-form" class="recipe-form">
+          <h2>Add a recipe</h2>
+          <label>
+            Title
+            <input name="title" required minlength="2" value="Lentil Power Bowl" />
+          </label>
+          <label>
+            Category
+            <input name="category" required value="dinner" />
+          </label>
+          <label>
+            Ingredients
+            <textarea name="ingredients" required>lentils, brown rice, spinach, tomato, lemon</textarea>
+          </label>
+          <label>
+            Instructions
+            <textarea name="instructions" required>Cook lentils and rice, fold through spinach and tomato, finish with lemon.</textarea>
+          </label>
+          <div class="form-grid">
+            <label>
+              Prep
+              <input name="prep_minutes" type="number" min="0" max="600" value="10" />
+            </label>
+            <label>
+              Cook
+              <input name="cook_minutes" type="number" min="0" max="600" value="20" />
+            </label>
+            <label>
+              Cost
+              <select name="cost_band">
+                <option value="low">Low</option>
+                <option value="medium">Medium</option>
+                <option value="high">High</option>
+              </select>
+            </label>
+          </div>
+          <button type="submit">Save recipe</button>
+          <p id="form-status" role="status"></p>
+        </form>
+
+        <section>
+          <div class="section-heading">
+            <h2>Recipes</h2>
+            <span id="count">0 saved</span>
+          </div>
+          <div id="recipes" class="recipes" aria-live="polite"></div>
+        </section>
+      </section>
+    </main>
+
+    <script src="/app.js"></script>
+  </body>
+</html>

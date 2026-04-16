@@ -1,0 +1,310 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: recipeops
+  labels:
+    name: recipeops
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: recipeops-secrets
+  namespace: recipeops
+type: Opaque
+stringData:
+  DATABASE_URL: "replace-from-ci"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: recipeops-config
+  namespace: recipeops
+data:
+  APP_VERSION: "local"
+  INSIGHTS_URL: "http://recipeops-insights:8001"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: recipeops-insights
+  namespace: recipeops
+  labels:
+    app: recipeops-insights
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: recipeops-insights
+  template:
+    metadata:
+      labels:
+        app: recipeops-insights
+    spec:
+      containers:
+        - name: insights
+          image: ghcr.io/replace-me/recipeops-insights:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8001
+          envFrom:
+            - configMapRef:
+                name: recipeops-config
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8001
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8001
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: recipeops-insights
+  namespace: recipeops
+spec:
+  selector:
+    app: recipeops-insights
+  ports:
+    - port: 8001
+      targetPort: 8001
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: recipeops-api
+  namespace: recipeops
+  labels:
+    app: recipeops-api
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: recipeops-api
+  template:
+    metadata:
+      labels:
+        app: recipeops-api
+    spec:
+      containers:
+        - name: api
+          image: ghcr.io/replace-me/recipeops-api:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: recipeops-config
+            - secretRef:
+                name: recipeops-secrets
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+            initialDelaySeconds: 20
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 150m
+              memory: 192Mi
+            limits:
+              cpu: 750m
+              memory: 384Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: api
+  namespace: recipeops
+spec:
+  selector:
+    app: recipeops-api
+  ports:
+    - port: 8000
+      targetPort: 8000
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: recipeops-api
+  namespace: recipeops
+spec:
+  selector:
+    app: recipeops-api
+  ports:
+    - port: 8000
+      targetPort: 8000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: recipeops-frontend
+  namespace: recipeops
+  labels:
+    app: recipeops-frontend
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: recipeops-frontend
+  template:
+    metadata:
+      labels:
+        app: recipeops-frontend
+    spec:
+      containers:
+        - name: frontend
+          image: ghcr.io/replace-me/recipeops-frontend:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 75m
+              memory: 96Mi
+            limits:
+              cpu: 300m
+              memory: 192Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: recipeops-frontend
+  namespace: recipeops
+spec:
+  selector:
+    app: recipeops-frontend
+  ports:
+    - port: 80
+      targetPort: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: recipeops
+  namespace: recipeops
+  annotations:
+    kubernetes.io/ingress.class: nginx
+spec:
+  rules:
+    - host: recipeops.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: recipeops-frontend
+                port:
+                  number: 80
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: recipeops-api
+  namespace: recipeops
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: recipeops-api
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 65
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: recipeops-api
+  namespace: recipeops
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: recipeops-api
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: recipeops-internal-policy
+  namespace: recipeops
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - namespaceSelector: {}
+  egress:
+    - to:
+        - namespaceSelector: {}
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+      ports:
+        - protocol: TCP
+          port: 443
+        - protocol: TCP
+          port: 5432
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: recipeops-logical-backup
+  namespace: recipeops
+spec:
+  schedule: "0 2 * * *"
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: backup
+              image: postgres:16-alpine
+              envFrom:
+                - secretRef:
+                    name: recipeops-secrets
+              command:
+                - /bin/sh
+                - -c
+                - "pg_dump \"$DATABASE_URL\" | gzip > /tmp/recipeops-$(date +%Y%m%d%H%M%S).sql.gz && ls -lh /tmp/*.sql.gz"
